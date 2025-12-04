@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Test Simple Interactive</title>
+    <style>
+        .interactive-text {
+            display: inline-block;
+            padding: 8px 12px;
+            margin: 5px;
+            background: #3498db;
+            color: white;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        .interactive-text:hover {
+            background: #2980b9;
+            transform: scale(1.05);
+        }
+        
+        .interactive-text.playing {
+            background: #e74c3c;
+            animation: pulse 0.8s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        .translation-tooltip {
+            position: fixed;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 1000;
+            max-width: 250px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            border: 2px solid #3498db;
+            display: none;
+            direction: rtl;
+        }
+    </style>
+</head>
+<body>
+    <h1>اختبار بسيط للميزة التفاعلية</h1>
+    
+    <div style="padding: 20px;">
+        <h3>انقر على النص لسماع الصوت - اضغط مطولاً للترجمة</h3>
+        
+        <div>
+            <span class="interactive-text" data-audio="bedroom">bedroom</span>
+            <span class="interactive-text" data-audio="kitchen">kitchen</span>
+            <span class="interactive-text" data-audio="bathroom">bathroom</span>
+        </div>
+        
+        <div style="margin-top: 20px;">
+            <span class="interactive-text" data-audio="I'm in the bedroom">I'm in the bedroom</span>
+            <span class="interactive-text" data-audio="Where are you">Where are you</span>
+        </div>
+    </div>
+
+    <script>
+        let currentAudio = null;
+        let tooltip = null;
+
+        const translations = {
+            "bedroom": "غرفة النوم",
+            "kitchen": "المطبخ", 
+            "bathroom": "الحمام",
+            "I'm in the bedroom": "أنا في غرفة النوم",
+            "Where are you": "أين أنت"
+        };
+
+        function createTooltip() {
+            if (!tooltip) {
+                tooltip = document.createElement('div');
+                tooltip.className = 'translation-tooltip';
+                document.body.appendChild(tooltip);
+            }
+        }
+
+        function showTranslation(element, text) {
+            console.log('Showing translation for:', text);
+            createTooltip();
+            const translation = translations[text] || "لا توجد ترجمة متاحة";
+            
+            tooltip.innerHTML = `
+                <div style="font-size: 12px; color: #bdc3c7; margin-bottom: 3px;">الترجمة:</div>
+                <div style="font-size: 16px;">${translation}</div>
+            `;
+            
+            const rect = element.getBoundingClientRect();
+            tooltip.style.left = (rect.left + rect.width / 2) + 'px';
+            tooltip.style.top = (rect.top - 70) + 'px';
+            tooltip.style.display = 'block';
+            
+            setTimeout(() => {
+                hideTranslation();
+            }, 3000);
+        }
+
+        function hideTranslation() {
+            if (tooltip) {
+                tooltip.style.display = 'none';
+            }
+        }
+
+        function playAudio(audioFile) {
+            console.log('Playing audio:', audioFile);
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+            
+            // Try multiple paths
+            const paths = [
+                `files/pageConfig/${audioFile}.mp3`,
+                `../pageConfig/${audioFile}.mp3`,
+                `pageConfig/${audioFile}.mp3`
+            ];
+            
+            let pathIndex = 0;
+            
+            function tryNextPath() {
+                if (pathIndex >= paths.length) {
+                    console.log('All audio paths failed');
+                    return;
+                }
+                
+                const audioPath = paths[pathIndex];
+                console.log('Trying path:', audioPath);
+                const audio = new Audio(audioPath);
+                currentAudio = audio;
+                
+                audio.play().then(() => {
+                    console.log('Audio playing successfully from:', audioPath);
+                }).catch(e => {
+                    console.log('Failed path:', audioPath, e);
+                    pathIndex++;
+                    tryNextPath();
+                });
+            }
+            
+            tryNextPath();
+        }
+
+        function handleClick(element) {
+            console.log('Element clicked:', element.textContent);
+            const audioFile = element.getAttribute('data-audio');
+            
+            element.classList.add('playing');
+            setTimeout(() => {
+                element.classList.remove('playing');
+            }, 800);
+            
+            if (audioFile) {
+                playAudio(audioFile);
+            }
+        }
+
+        function setupElements() {
+            console.log('Setting up elements...');
+            const elements = document.querySelectorAll('.interactive-text');
+            console.log('Found elements:', elements.length);
+            
+            elements.forEach(element => {
+                let pressTimer = null;
+                
+                // Mouse events
+                element.addEventListener('mousedown', (e) => {
+                    console.log('Mouse down on:', element.textContent);
+                    pressTimer = setTimeout(() => {
+                        console.log('Long press detected');
+                        showTranslation(element, element.textContent);
+                    }, 500);
+                });
+                
+                element.addEventListener('mouseup', (e) => {
+                    if (pressTimer) {
+                        clearTimeout(pressTimer);
+                        pressTimer = null;
+                    }
+                });
+                
+                element.addEventListener('mouseleave', (e) => {
+                    if (pressTimer) {
+                        clearTimeout(pressTimer);
+                        pressTimer = null;
+                    }
+                });
+                
+                // Click event
+                element.addEventListener('click', (e) => {
+                    console.log('Click event on:', element.textContent);
+                    if (!pressTimer) {
+                        handleClick(element);
+                    }
+                });
+                
+                console.log('Events added to:', element.textContent);
+            });
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', setupElements);
+        window.addEventListener('load', setupElements);
+        
+        // Hide tooltip on outside click
+        document.addEventListener('click', (e) => {
+            if (!e.target.classList.contains('interactive-text')) {
+                hideTranslation();
+            }
+        });
+    </script>
+</body>
+</html>
